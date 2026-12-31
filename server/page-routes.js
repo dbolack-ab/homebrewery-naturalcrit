@@ -19,7 +19,7 @@ import { splitTextStyleAndMetadata } from '../shared/helpers.js';
 import GoogleActions                 from './googleActions.js';
 
 import api from './homebrew.api.js';
-const { getBrew, getUsersBrewThemes } = api;
+const { getBrew, getUsersBrewThemes, mergeBrewText } = api;
 
 const welcomeText       = fs.readFileSync('./client/homebrew/pages/homePage/welcome_msg.md', 'utf8');
 const welcomeTextLegacy = fs.readFileSync('./client/homebrew/pages/homePage/welcome_msg_legacy.md', 'utf8');
@@ -122,7 +122,7 @@ export default function pageRoutes({
 	});
 
 	//Source page
-	app.get('/source/:id', asyncHandler(getBrew('share')), (req, res)=>{
+	app.get('/source/:id', asyncHandler(getBrew('share', false, false)), (req, res)=>{
 		const { brew } = req;
 
 		const replaceStrings = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
@@ -135,10 +135,11 @@ export default function pageRoutes({
 	});
 
 	//Download brew source page
-	app.get('/download/:id', asyncHandler(getBrew('share')), (req, res)=>{
+	app.get('/download/:id', asyncHandler(getBrew('share', false, false)), (req, res)=>{
 		const { brew } = req;
 		sanitizeBrew(brew, 'share');
 		const prefix = 'HB - ';
+		console.log(brew);
 
 		const encodeRFC3986ValueChars = (str)=>{
 			return (
@@ -305,6 +306,20 @@ export default function pageRoutes({
 			} else {
 				await HomebrewModel.increaseView({ shareId: brew.shareId });
 			}
+		};
+
+		brew.authors.includes(req.account?.username) ? sanitizeBrew(req.brew, 'shareAuthor') : sanitizeBrew(req.brew, 'share');
+		return next();
+	}));
+
+	//Embed Page - More work will be done on this later...
+	app.get('/embed/:id', dbCheck, asyncHandler(getBrew('share')), asyncHandler(async (req, res, next)=>{
+		const { brew } = req;
+		req.ogMeta = { ...defaultMetaTags,
+			title       : `${req.brew.title || 'Untitled Brew'} - ${req.brew.authors[0] || 'No author.'}`,
+			description : req.brew.description || 'No description.',
+			image       : req.brew.thumbnail || defaultMetaTags.image,
+			type        : 'article'
 		};
 
 		brew.authors.includes(req.account?.username) ? sanitizeBrew(req.brew, 'shareAuthor') : sanitizeBrew(req.brew, 'share');
